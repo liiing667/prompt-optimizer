@@ -91,6 +91,24 @@ const messages = {
       "multiImageUnsupported": "目前模型不支援多圖輸入，請切換到支援多圖輸入的圖像模型",
       "generationCompleted": "圖像生成完成"
     },
+    "localEdit": {
+      "title": "局部編輯",
+      "description": "在原始圖像的原始像素上框選區域。選區外像素與透明度保持完全不變。",
+      "enable": "啟用局部編輯",
+      "disable": "關閉局部編輯",
+      "drawHint": "拖曳框選需要交給圖像模型的區域",
+      "selection": "選區 {width} × {height} px",
+      "selectionEmpty": "尚未框選",
+      "selectionClipped": "選區已裁切到原始圖像邊界",
+      "selectionRevisionRequired": "目前原始圖像沒有可用於校驗的版本識別",
+      "zoom": "縮放",
+      "rotate": "旋轉",
+      "resetView": "重設檢視",
+      "clearSelection": "清除選區",
+      "sourceDimensions": "原始圖像 {width} × {height}",
+      "undo": "復原局部編輯",
+      "undoSuccess": "已恢復局部編輯前的結果"
+    },
     "results": {
       "originalPromptResult": "原始提示詞",
       "optimizedPromptResult": "優化提示詞",

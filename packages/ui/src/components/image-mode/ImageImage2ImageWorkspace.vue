@@ -129,6 +129,24 @@
                         @remove="clearUploadedImage"
                     />
 
+                    <NFlex v-if="inputImageB64" class="image-local-edit-toggle" align="center" :size="8">
+                        <NCheckbox
+                            v-model:checked="localEditEnabled"
+                            data-testid="image-image2image-local-edit-toggle"
+                        >
+                            {{ localEditEnabled ? t('imageWorkspace.localEdit.disable') : t('imageWorkspace.localEdit.enable') }}
+                        </NCheckbox>
+                        <NText v-if="localEditEnabled && localEditSelection" depth="3" style="font-size: 12px">
+                            {{ t('imageWorkspace.localEdit.selection', selectionDimensions) }}
+                        </NText>
+                    </NFlex>
+                    <ImageRegionEditor
+                        v-if="localEditEnabled && previewImageUrl"
+                        v-model="localEditSelection"
+                        :src="previewImageUrl"
+                        :selection-clipped="localEditSelectionClipped"
+                    />
+
                     <!-- 控制面板 - 使用网格布局 -->
                     <OptimizationControls :compact="isCompact">
                 <template #model><template v-if="appOpenModelManager">
@@ -452,6 +470,15 @@
 
                                                 <NSpace class="image-result-actions" justify="center" :size="8">
                                                     <NButton
+                                                        v-if="canUndoLocalEdit(id)"
+                                                        size="small"
+                                                        secondary
+                                                        data-testid="image-image2image-local-edit-undo"
+                                                        @click="undoLocalEdit(id)"
+                                                    >
+                                                        {{ t('imageWorkspace.localEdit.undo') }}
+                                                    </NButton>
+                                                    <NButton
                                                         size="small"
                                                         @click="downloadImageFromResult(getVariantResult(id)?.images?.[0])"
                                                     >
@@ -609,6 +636,7 @@ import {
     NText,
     NFlex,
     NIcon,
+    NCheckbox,
 } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import PromptPanelUI from "../PromptPanel.vue";
@@ -640,6 +668,7 @@ import TemporaryVariablesPanel from '../variable/TemporaryVariablesPanel.vue'
 import VariableValuePreviewDialog from '../variable/VariableValuePreviewDialog.vue'
 import AppPreviewImage from '../media/AppPreviewImage.vue'
 import ReferenceImagePicker, { type ReferenceImageItem } from '../media/ReferenceImagePicker.vue'
+import ImageRegionEditor from './ImageRegionEditor.vue'
 import SaveTestResultExampleButton from '../SaveTestResultExampleButton.vue'
 import SaveTestResultExamplesBatchButton from '../SaveTestResultExamplesBatchButton.vue'
 import { useTemporaryVariables } from '../../composables/variable/useTemporaryVariables'
@@ -678,6 +707,7 @@ import {
     getImageModelSelectionConfigId,
     type ContextMode,
     type ImageModelConfig,
+    type ImageEditSelection,
     type Image2ImageRequest,
     type ImageResult,
     type ImageResultItem,
@@ -975,6 +1005,34 @@ const inputImageMime = computed<string>({
     },
 })
 
+const localEditEnabled = ref(false)
+const localEditSelection = ref<ImageEditSelection | null>(null)
+const localEditSelectionClipped = ref(false)
+interface LocalEditUndoEntry {
+    result: ImageResult
+    fingerprint: string
+}
+const localEditUndoStacks = reactive<Record<TestVariantId, LocalEditUndoEntry[]>>({
+    a: [],
+    b: [],
+    c: [],
+    d: [],
+})
+const selectionDimensions = computed(() => ({
+    width: Math.max(1, Math.round(localEditSelection.value?.width ?? 0)),
+    height: Math.max(1, Math.round(localEditSelection.value?.height ?? 0)),
+}))
+
+watch(inputImageB64, () => {
+    localEditSelection.value = null
+    localEditSelectionClipped.value = false
+    for (const id of ['a', 'b', 'c', 'd'] as TestVariantId[]) localEditUndoStacks[id].splice(0)
+})
+
+watch(localEditSelection, () => {
+    localEditSelectionClipped.value = false
+})
+
 // 预览图像URL
 const previewImageUrl = computed(() => {
     if (!inputImageB64.value) return null
@@ -1104,6 +1162,16 @@ const resolvePromptForSelection = (selection: TestPanelVersionValue): ResolvedPr
 const variantResults = computed(
     () => session.testVariantResults as unknown as Record<TestVariantId, ImageResult | null>,
 )
+const canUndoLocalEdit = (id: TestVariantId) => localEditUndoStacks[id].length > 0
+const undoLocalEdit = (id: TestVariantId) => {
+    const previous = localEditUndoStacks[id].pop()
+    if (!previous) return
+    session.updateTestVariantResult(id, previous.result)
+    session.setTestVariantLastRunFingerprint(id, previous.fingerprint)
+    localEditSelectionClipped.value = false
+    queueSessionSave()
+    toast.success(t('imageWorkspace.localEdit.undoSuccess'))
+}
 const variantLastRunFingerprint = computed(
     () => session.testVariantLastRunFingerprint as unknown as Record<TestVariantId, string>,
 )
@@ -1285,7 +1353,10 @@ const getVariantFingerprint = (id: TestVariantId) => {
         ...buildRuntimePredefinedVariables(resolved),
     }
     const varsHash = hashVariables(varsForFingerprint)
-    return `${String(selection)}:${resolved.resolvedVersion}:${modelKey}:${promptHash}:${varsHash}:${imgSig}`
+    const editSig = localEditEnabled.value && localEditSelection.value
+        ? `:${localEditSelection.value.x},${localEditSelection.value.y},${localEditSelection.value.width},${localEditSelection.value.height},${localEditSelection.value.feather ?? 0}`
+        : ':full'
+    return `${String(selection)}:${resolved.resolvedVersion}:${modelKey}:${promptHash}:${varsHash}:${imgSig}${editSig}`
 }
 
 const getVariantRequest = (id: TestVariantId): Image2ImageRequest | null => {
@@ -1329,11 +1400,31 @@ const getVariantRequest = (id: TestVariantId): Image2ImageRequest | null => {
         return null
     }
 
+    if (localEditEnabled.value && !localEditSelection.value) {
+        toast.error(t('imageWorkspace.localEdit.selectionEmpty'))
+        return null
+    }
+
+    const inputImageRevision = getInputImageSignature()
+
     return {
         prompt,
         configId: modelKey,
         count: 1,
-        inputImage: { b64: inputImageB64.value, mimeType: inputImageMime.value || 'image/png' },
+        inputImage: {
+            b64: inputImageB64.value,
+            mimeType: inputImageMime.value || 'image/png',
+            ...(localEditEnabled.value ? { revision: inputImageRevision } : {}),
+        },
+        ...(localEditEnabled.value && localEditSelection.value
+            ? {
+                editRegion: {
+                    ...localEditSelection.value,
+                    unit: 'pixel' as const,
+                    sourceRevision: inputImageRevision,
+                },
+            }
+            : {}),
         paramOverrides: { outputMimeType: 'image/png' },
     }
 }
@@ -1447,6 +1538,8 @@ const runVariant = async (
     const resolvedPromptText = resolvePromptForSelection(runVersion).text
     const usedParameters = pickUsedVariables([resolvedPromptText], mergedGenerationVariables.value)
     const runInputImageId = session.inputImageId?.trim() || undefined
+    const previousResult = getVariantResult(id)
+    const previousFingerprint = variantLastRunFingerprint.value[id] ?? ''
 
     variantRunning[id] = true
     try {
@@ -1476,12 +1569,18 @@ const runVariant = async (
       },
     }
         const inputImageInfo = await createVariantInputImageInfo(request.inputImage)
+        if (request.editRegion && previousResult) {
+            localEditUndoStacks[id].push({ result: previousResult, fingerprint: previousFingerprint })
+        } else if (!request.editRegion) {
+            localEditUndoStacks[id].splice(0)
+        }
         session.updateTestVariantResult(id, withVariantInputImageInfo(res, inputImageInfo))
         session.setTestVariantLastRunFingerprint(id, runFingerprint)
 
         if (!opts?.silentSuccess) {
             toast.success(t('imageWorkspace.generation.generationCompleted'))
         }
+        localEditSelectionClipped.value = Boolean(res.metadata?.localEdit?.clipped)
         return true
     } catch (error) {
         if (!opts?.silentError) {

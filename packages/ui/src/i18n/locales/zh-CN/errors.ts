@@ -100,7 +100,15 @@ const messages = {
       "model_not_support_text2image": "当前模型不支持文生图: {modelName}",
       "model_not_support_image2image": "当前模型不支持图生图: {modelName}",
       "model_only_supports_image2image_need_input": "当前模型仅支持图生图，请提供输入图像: {modelName}",
-      "generation_failed": "图像生成失败: {details}"
+      "generation_failed": "图像生成失败: {details}",
+      "edit_selection_invalid": "局部编辑选区无效：{details}",
+      "edit_selection_empty": "请先在原图上框选要编辑的区域",
+      "edit_selection_out_of_bounds": "选区超出原图边界，请重新框选",
+      "edit_selection_revision_mismatch": "选区来自另一版原图，请重新框选后再试",
+      "edit_source_decode_failed": "无法解码局部编辑的原图：{details}",
+      "edit_result_decode_failed": "无法解码局部编辑返回的图片：{details}",
+      "edit_unsupported_source": "当前环境无法解码该原图格式，请改用 PNG/JPEG",
+      "edit_requires_image": "局部编辑需要一张已确认的原图"
     },
     "context": {
       "not_found": "上下文不存在: {context}",

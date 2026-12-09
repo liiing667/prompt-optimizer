@@ -12,6 +12,12 @@ Optimize prompts for **editing, restyling, or re-rendering an existing input ima
 4. Click **Optimize** on the left to sharpen the editing instructions.
 5. Keep the input image and model fixed on the right to compare `Original / Workspace / vN`.
 
+To change only one area, enable **Local edit** and drag a selection on the source image. The
+model receives a full-resolution crop of that selection only; the returned image is composited
+back in source coordinates, preserving decoded pixels and alpha outside the selection. Zoom,
+rotation, high DPI, and EXIF orientation all map back to the same source pixels. MCP `image`
+runs use the same `selection` field and compositor.
+
 <!-- more -->
 
 ## Left vs. Right Side

@@ -80,14 +80,56 @@ export type ImageModelConfigInput = Omit<ImageModelConfig, 'provider' | 'model'>
 export interface ImageInputRef {
   b64: string
   mimeType?: string
+  /**
+   * Opaque identity of the exact image bytes the user confirmed. Local edits
+   * compare this with the selection's sourceRevision before cropping.
+   */
+  revision?: string
+}
+
+/**
+ * User-visible image selection. Pixel coordinates are relative to the
+ * orientation-corrected decoded source image (the user-visible original),
+ * never to a thumbnail or the on-screen preview.
+ */
+export interface ImageEditSelection {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** `pixel` (default) or `normalized` (0..1 fractions of the source image). */
+  unit?: 'pixel' | 'normalized'
+  /** Soft edge width in source pixels. Omit or 0 for exact pixel boundaries. */
+  feather?: number
+  /** Must match `ImageInputRef.revision` when both are supplied. */
+  revision?: string
+  /** Alias for revision, kept for MCP callers that name the image version directly. */
+  sourceRevision?: string
 }
 
 export type ImageInputConverter = (
   input: ImageInputRef
 ) => ImageInputRef | null | undefined | Promise<ImageInputRef | null | undefined>
 
+export interface DecodedImagePixels {
+  width: number
+  height: number
+  /** Straight (non-premultiplied) RGBA bytes, row-major. */
+  data: Uint8ClampedArray
+  mimeType: string
+}
+
+/**
+ * Optional native decode hook for environments without a browser canvas.
+ * The decoder must apply EXIF orientation before returning pixels.
+ */
+export interface ImagePixelCodec {
+  decode(input: ImageInputRef): Promise<DecodedImagePixels>
+}
+
 export interface ImageInputCompatibilityOptions {
   imageInputConverter?: ImageInputConverter
+  imagePixelCodec?: ImagePixelCodec
 }
 
 export interface ImageRequest {
@@ -98,6 +140,16 @@ export interface ImageRequest {
   configId: string                        // 直接使用配置ID，简化调用
   inputImage?: ImageInputRef               // 可选的输入图像
   inputImages?: ImageInputRef[]            // 多图输入（V1）
+  /**
+   * Optional local-edit rectangle. When present with `inputImage`, the service
+   * crops the full-resolution confirmed source, submits only that crop to the
+   * model, and composites the result back at the exact source pixels.
+   */
+  editRegion?: ImageEditSelection
+  /** Compatibility alias for `editRegion` accepted from older MCP clients. */
+  selection?: ImageEditSelection
+  /** Compatibility alias for `editRegion`. */
+  region?: ImageEditSelection
   count?: number                           // 生成数量，默认 1
   paramOverrides?: Record<string, unknown> // 临时参数覆盖，不影响保存的配置
 }
@@ -139,6 +191,19 @@ export interface ImageResult {
     configId: string                       // 溯源：使用的配置
     finishReason?: string                  // 完成原因
     usage?: any                            // 使用统计
+
+    localEdit?: {
+      selection: ImageEditSelection
+      resolvedRegion: { x: number; y: number; width: number; height: number }
+      sourceWidth: number
+      sourceHeight: number
+      outputWidth: number
+      outputHeight: number
+      clipped: boolean
+      sourceRevision?: string
+      workingCrop?: { width: number; height: number; scale: number }
+      outsidePixels: 'preserved'
+    }
     [key: string]: any                     // 扩展字段
   }
 }

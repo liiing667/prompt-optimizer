@@ -100,7 +100,15 @@ const messages = {
       "model_not_support_text2image": "Model does not support text-to-image: {modelName}",
       "model_not_support_image2image": "Model does not support image-to-image: {modelName}",
       "model_only_supports_image2image_need_input": "Model only supports image-to-image. Please provide an input image: {modelName}",
-      "generation_failed": "Image generation failed: {details}"
+      "generation_failed": "Image generation failed: {details}",
+      "edit_selection_invalid": "Invalid local edit selection: {details}",
+      "edit_selection_empty": "Select an area on the source image first",
+      "edit_selection_out_of_bounds": "The selection is outside the source image. Draw it again.",
+      "edit_selection_revision_mismatch": "The selection belongs to a different source revision. Draw it again.",
+      "edit_source_decode_failed": "Could not decode the local edit source image: {details}",
+      "edit_result_decode_failed": "Could not decode the local edit result image: {details}",
+      "edit_unsupported_source": "This environment cannot decode that source format. Use PNG/JPEG.",
+      "edit_requires_image": "Local editing needs a confirmed source image"
     },
     "context": {
       "not_found": "Context not found: {context}",

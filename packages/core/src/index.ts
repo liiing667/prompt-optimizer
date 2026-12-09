@@ -120,6 +120,9 @@ export type {
   ImageStorageConfig,
   IImageStorageService,
   ImageInputRef,
+  ImageEditSelection,
+  DecodedImagePixels,
+  ImagePixelCodec,
   ImageInputConverter,
   ImageInputCompatibilityOptions,
 } from './services/image/types'
@@ -130,6 +133,18 @@ export {
   estimateBase64Bytes,
   normalizeImageMimeType,
 } from './services/image/input-normalizer'
+export * from './services/image/region-edit'
+export * from './services/image/local-edit-runtime'
+export {
+  decodePng,
+  encodePngRgba,
+  encodePngImageInput,
+  decodeBase64Bytes,
+  encodeBase64Bytes,
+  detectImageMimeType,
+  stripDataUrlPrefix,
+} from './services/image/png-codec'
+export type { PngImagePixels } from './services/image/png-codec'
 export { ImageStorageService, createImageStorageService } from './services/image/storage'
 
 // 导出存储相关

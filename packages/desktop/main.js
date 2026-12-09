@@ -117,7 +117,9 @@ const {
   DESKTOP_STORAGE_WAL_UNSUPPORTED_REASON,
 } = require('@prompt-optimizer/core/node');
 const { createElectronImageInputConverter } = require('./config/image-input-normalizer');
+const { createElectronImagePixelCodec } = require('./config/image-pixel-codec');
 const convertImageInputWithElectronNativeImage = createElectronImageInputConverter(nativeImage);
+const electronImagePixelCodec = createElectronImagePixelCodec(nativeImage);
 
 /**
  * 安全序列化函数，用于清理Vue响应式对象
@@ -715,6 +717,7 @@ async function initializeServices() {
     console.log('[DESKTOP] Creating Image service...');
     imageService = createImageService(imageModelManager, imageAdapterRegistry, {
       imageInputConverter: convertImageInputWithElectronNativeImage,
+      imagePixelCodec: electronImagePixelCodec,
     });
     
     console.log('[DESKTOP] Creating Context repository...');

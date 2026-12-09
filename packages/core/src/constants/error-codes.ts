@@ -156,6 +156,14 @@ export const IMAGE_ERROR_CODES = {
   MODEL_NOT_SUPPORT_MULTI_IMAGE: 'error.image.model_not_support_multi_image',
   MODEL_ONLY_SUPPORTS_IMAGE2IMAGE_NEED_INPUT: 'error.image.model_only_supports_image2image_need_input',
   GENERATION_FAILED: 'error.image.generation_failed',
+  EDIT_SELECTION_INVALID: 'error.image.edit_selection_invalid',
+  EDIT_SELECTION_EMPTY: 'error.image.edit_selection_empty',
+  EDIT_SELECTION_OUT_OF_BOUNDS: 'error.image.edit_selection_out_of_bounds',
+  EDIT_SELECTION_REVISION_MISMATCH: 'error.image.edit_selection_revision_mismatch',
+  EDIT_SOURCE_DECODE_FAILED: 'error.image.edit_source_decode_failed',
+  EDIT_RESULT_DECODE_FAILED: 'error.image.edit_result_decode_failed',
+  EDIT_UNSUPPORTED_SOURCE: 'error.image.edit_unsupported_source',
+  EDIT_REQUIRES_IMAGE: 'error.image.edit_requires_image',
 } as const;
 
 // Import/export errors | 导入导出错误

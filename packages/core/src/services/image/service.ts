@@ -12,6 +12,7 @@ import {
   MultiImageGenerationRequest,
   ImageInputRef,
   ImageInputCompatibilityOptions,
+  ImageEditSelection,
 } from './types'
 import { createImageAdapterRegistry } from './adapters/registry'
 import { BaseError } from '../llm/errors'
@@ -27,9 +28,50 @@ import {
   normalizeImageInputForLlm,
   normalizeImageInputsForLlm,
 } from './input-normalizer'
+import {
+  applyImageEditRegion,
+  assertSelectionRevision,
+  cropRgbaRegion,
+  ImageRegionError,
+  resolveImageEditRegion,
+} from './region-edit'
+import {
+  decodeImagePixelsForEdit,
+  prepareEditCropForModel,
+  resolveImageResultInput,
+} from './local-edit-runtime'
+import { encodePngImageInput } from './png-codec'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function readEditSelection(request: ImageRequest): ImageEditSelection | undefined {
+  const candidate = request.editRegion ?? request.selection ?? request.region
+  return candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+    ? candidate
+    : undefined
+}
+
+function localEditError(error: unknown): ImageError {
+  if (error instanceof ImageError) return error
+  if (error instanceof ImageRegionError) {
+    const code = ({
+      'invalid-selection': IMAGE_ERROR_CODES.EDIT_SELECTION_INVALID,
+      'empty-selection': IMAGE_ERROR_CODES.EDIT_SELECTION_EMPTY,
+      'selection-out-of-bounds': IMAGE_ERROR_CODES.EDIT_SELECTION_OUT_OF_BOUNDS,
+      'selection-revision-mismatch': IMAGE_ERROR_CODES.EDIT_SELECTION_REVISION_MISMATCH,
+      'source-decode-failed': IMAGE_ERROR_CODES.EDIT_SOURCE_DECODE_FAILED,
+      'result-decode-failed': IMAGE_ERROR_CODES.EDIT_RESULT_DECODE_FAILED,
+      'unsupported-source': IMAGE_ERROR_CODES.EDIT_UNSUPPORTED_SOURCE,
+    } as Record<string, string>)[error.code] ?? IMAGE_ERROR_CODES.GENERATION_FAILED
+    return new ImageError(code, error.message, { ...error.details, details: error.message })
+  }
+  return new ImageError(
+    IMAGE_ERROR_CODES.GENERATION_FAILED,
+    error instanceof Error ? error.message : String(error),
+    { details: error instanceof Error ? error.message : String(error) },
+  )
 }
 
 export class ImageService implements IImageService {
@@ -96,6 +138,9 @@ export class ImageService implements IImageService {
     if (Array.isArray(unsafeInputImages) && unsafeInputImages.length > 0) {
       throw new ImageError(IMAGE_ERROR_CODES.TEXT2IMAGE_INPUT_IMAGE_NOT_ALLOWED)
     }
+    if (readEditSelection(request as ImageRequest)) {
+      throw new ImageError(IMAGE_ERROR_CODES.EDIT_REQUIRES_IMAGE)
+    }
 
     await this.validateBaseRequest(request)
 
@@ -137,6 +182,19 @@ export class ImageService implements IImageService {
       throw new ImageError(IMAGE_ERROR_CODES.INPUT_IMAGE_B64_REQUIRED)
     }
 
+    const selection = readEditSelection(request)
+    if (selection) {
+      try {
+        assertSelectionRevision(request.inputImage, selection)
+        resolveImageEditRegion(selection, {
+          width: Number.MAX_SAFE_INTEGER,
+          height: Number.MAX_SAFE_INTEGER,
+        }, { allowPartial: true })
+      } catch (error) {
+        throw localEditError(error)
+      }
+    }
+
     this.validateSourceInputImage(request.inputImage)
 
     const config = await this.resolveRequestConfig(request)
@@ -158,6 +216,10 @@ export class ImageService implements IImageService {
 
   async validateMultiImageRequest(request: MultiImageRequest): Promise<void> {
     await this.validateBaseRequest(request)
+
+    if (readEditSelection(request)) {
+      throw new ImageError(IMAGE_ERROR_CODES.EDIT_REQUIRES_IMAGE, 'Local editing accepts exactly one source image')
+    }
 
     if (!Array.isArray(request.inputImages) || request.inputImages.length < 2) {
       throw new ImageError(IMAGE_ERROR_CODES.MULTI_IMAGE_AT_LEAST_TWO_REQUIRED)
@@ -274,6 +336,8 @@ export class ImageService implements IImageService {
     // 获取适配器
     const adapter = this.registry.getAdapter(config.providerId)
     const runtimeConfig = this.prepareRuntimeConfig(config)
+    const selection = readEditSelection(request)
+    if (selection) return await this.generateLocalEdit(request, runtimeConfig, adapter, selection)
     const runtimeRequest = await this.prepareRuntimeRequest(request, runtimeConfig)
     this.validatePreparedRuntimeRequest(runtimeRequest)
 
@@ -308,6 +372,108 @@ export class ImageService implements IImageService {
       // 注意：不要把底层 message 拼给用户，交给 UI 用 code+params 翻译。
       const details = error instanceof Error ? error.message : String(error)
       throw new ImageError(IMAGE_ERROR_CODES.GENERATION_FAILED, details, { details })
+    }
+  }
+
+  private async generateLocalEdit(
+    request: ImageRequest,
+    runtimeConfig: ImageModelConfig,
+    adapter: ReturnType<IImageAdapterRegistry['getAdapter']>,
+    selection: ImageEditSelection,
+  ): Promise<ImageResult> {
+    const sourceImage = request.inputImage
+      ?? (Array.isArray(request.inputImages) && request.inputImages.length === 1
+        ? request.inputImages[0]
+        : undefined)
+    if (!sourceImage) throw new ImageError(IMAGE_ERROR_CODES.EDIT_REQUIRES_IMAGE)
+    try {
+      assertSelectionRevision(sourceImage, selection)
+      const source = await decodeImagePixelsForEdit(
+        sourceImage,
+        this.imageInputOptions.imagePixelCodec,
+      )
+      const region = resolveImageEditRegion(selection, source, { allowPartial: true })
+      const crop = region.width === source.width && region.height === source.height
+        ? source.data
+        : cropRgbaRegion(source.data, source, region)
+      const preparedCrop = await prepareEditCropForModel(crop, region.width, region.height)
+      const cropInput = preparedCrop.input
+      const adapterBase: ImageRequest = { ...request }
+      delete adapterBase.editRegion
+      delete adapterBase.selection
+      delete adapterBase.region
+      const adapterRequest = await this.prepareRuntimeRequest({
+        ...adapterBase,
+        inputImage: cropInput,
+        inputImages: undefined,
+        paramOverrides: {
+          ...request.paramOverrides,
+          outputMimeType: 'image/png',
+        },
+      }, runtimeConfig)
+      this.validatePreparedRuntimeRequest(adapterRequest)
+      const generated = await adapter.generate(adapterRequest, runtimeConfig)
+      const item = generated.images?.[0]
+      if (!item) throw new ImageError(IMAGE_ERROR_CODES.INVALID_RESPONSE_FORMAT)
+      const resultInput = await resolveImageResultInput(item)
+      const edited = await decodeImagePixelsForEdit(
+        resultInput,
+        this.imageInputOptions.imagePixelCodec,
+      )
+      const composited = applyImageEditRegion(
+        source.data,
+        source,
+        edited.data,
+        edited,
+        selection,
+        { allowPartial: true, mutateSource: true, feather: selection.feather },
+      )
+      const output = await encodePngImageInput(source.width, source.height, composited.data)
+      return {
+        ...generated,
+        images: [{
+          b64: output.b64,
+          mimeType: 'image/png',
+        }],
+        metadata: {
+          providerId: runtimeConfig.providerId,
+          modelId: runtimeConfig.modelId,
+          configId: runtimeConfig.id,
+          ...(generated.metadata ?? {}),
+          localEdit: {
+            selection: {
+              ...selection,
+              x: region.requested.x,
+              y: region.requested.y,
+              width: region.requested.width,
+              height: region.requested.height,
+              unit: 'pixel',
+            },
+            resolvedRegion: {
+              x: region.x,
+              y: region.y,
+              width: region.width,
+              height: region.height,
+            },
+            sourceWidth: source.width,
+            sourceHeight: source.height,
+            outputWidth: source.width,
+            outputHeight: source.height,
+            clipped: region.clipped,
+            ...(selection.revision ?? selection.sourceRevision ?? sourceImage.revision
+              ? { sourceRevision: selection.revision ?? selection.sourceRevision ?? sourceImage.revision }
+              : {}),
+            workingCrop: {
+              width: preparedCrop.width,
+              height: preparedCrop.height,
+              scale: preparedCrop.scale,
+            },
+            outsidePixels: 'preserved' as const,
+          },
+        },
+      }
+    } catch (error) {
+      throw localEditError(error)
     }
   }
 

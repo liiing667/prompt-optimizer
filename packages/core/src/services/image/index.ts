@@ -6,7 +6,10 @@ export type {
   ImageModel,
   ImageModelConfig,
   ImageInputRef,
+  ImageEditSelection,
   ImageInputConverter,
+  DecodedImagePixels,
+  ImagePixelCodec,
   ImageInputCompatibilityOptions,
   ImageRequest,
   Text2ImageRequest,
@@ -40,6 +43,10 @@ export {
   isImageRef,
   createImageRef
 } from './types'
+
+export * from './region-edit'
+export * from './local-edit-runtime'
+export * from './png-codec'
 
 // 抽象基类
 export { AbstractImageProviderAdapter } from './adapters/abstract-adapter'

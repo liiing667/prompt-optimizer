@@ -91,6 +91,24 @@ const messages = {
       "multiImageUnsupported": "This model does not support multi-image input. Please switch to a multi-image capable image model.",
       "generationCompleted": "Image generation completed"
     },
+    "localEdit": {
+      "title": "Local edit",
+      "description": "Select an area on the original pixels. Pixels and transparency outside the selection remain byte-for-byte unchanged.",
+      "enable": "Enable local edit",
+      "disable": "Disable local edit",
+      "drawHint": "Drag to select the area sent to the image model",
+      "selection": "Selection {width} × {height} px",
+      "selectionEmpty": "No selection yet",
+      "selectionClipped": "The selection was clipped to the image bounds",
+      "selectionRevisionRequired": "This source image has no revision identity",
+      "zoom": "Zoom",
+      "rotate": "Rotate",
+      "resetView": "Reset view",
+      "clearSelection": "Clear selection",
+      "sourceDimensions": "Source {width} × {height}",
+      "undo": "Undo local edit",
+      "undoSuccess": "Restored the result before the local edit"
+    },
     "results": {
       "originalPromptResult": "Original Prompt",
       "optimizedPromptResult": "Optimized Prompt",

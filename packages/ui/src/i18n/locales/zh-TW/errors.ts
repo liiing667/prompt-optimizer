@@ -100,7 +100,15 @@ const messages = {
       "model_not_support_text2image": "目前模型不支援文生圖: {modelName}",
       "model_not_support_image2image": "目前模型不支援圖生圖: {modelName}",
       "model_only_supports_image2image_need_input": "目前模型僅支援圖生圖，請提供輸入圖像: {modelName}",
-      "generation_failed": "圖像生成失敗: {details}"
+      "generation_failed": "圖像生成失敗: {details}",
+      "edit_selection_invalid": "局部編輯選區無效：{details}",
+      "edit_selection_empty": "請先在原始圖像上框選要編輯的區域",
+      "edit_selection_out_of_bounds": "選區超出原始圖像邊界，請重新框選",
+      "edit_selection_revision_mismatch": "選區來自另一版原始圖像，請重新框選後再試",
+      "edit_source_decode_failed": "無法解碼局部編輯的原始圖像：{details}",
+      "edit_result_decode_failed": "無法解碼局部編輯傳回的圖片：{details}",
+      "edit_unsupported_source": "目前環境無法解碼該原始圖像格式，請改用 PNG/JPEG",
+      "edit_requires_image": "局部編輯需要一張已確認的原始圖像"
     },
     "context": {
       "not_found": "上下文不存在: {context}",

@@ -91,6 +91,24 @@ const messages = {
       "multiImageUnsupported": "当前模型不支持多图输入，请切换到支持多图输入的图像模型",
       "generationCompleted": "图像生成完成"
     },
+    "localEdit": {
+      "title": "局部编辑",
+      "description": "在原图的原始像素上框选区域。选区外像素和透明度保持完全不变。",
+      "enable": "启用局部编辑",
+      "disable": "关闭局部编辑",
+      "drawHint": "拖拽框选需要交给图像模型的区域",
+      "selection": "选区 {width} × {height} px",
+      "selectionEmpty": "尚未框选",
+      "selectionClipped": "选区已裁剪到原图边界",
+      "selectionRevisionRequired": "当前原图没有可用于校验的版本标识",
+      "zoom": "缩放",
+      "rotate": "旋转",
+      "resetView": "重置视图",
+      "clearSelection": "清除选区",
+      "sourceDimensions": "原图 {width} × {height}",
+      "undo": "撤销局部编辑",
+      "undoSuccess": "已恢复局部编辑前的结果"
+    },
     "results": {
       "originalPromptResult": "原始提示词",
       "optimizedPromptResult": "优化提示词",
